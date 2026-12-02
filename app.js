@@ -75,7 +75,7 @@
     .filter((f) => f.ms.length);
   const RAIDS = RAID_FAMILIES.flatMap((f) => f.ms);
   const HAS_NEW_RAID = BOSSES.includes(NEW_RAID);
-  const WILDY = ["artio", "callisto", "calvarion", "vetion", "spindel", "venenatis", "chaos_elemental", "chaos_fanatic", "crazy_archaeologist", "scorpia", "last_man_standing", "bounty_hunter_hunter", "bounty_hunter_rogue"];
+  const WILDY = ["artio", "callisto", "calvarion", "vetion", "spindel", "venenatis", "chaos_elemental", "chaos_fanatic", "crazy_archaeologist", "scorpia"]; // wildy bosses only: LMS is points, not kills
   const MINIGAMES = ["wintertodt", "tempoross", "guardians_of_the_rift", "zalcano"];
   const MAX_XP = 13034431;
   const MAX_TOTAL_XP = MAX_XP * SKILLS.length;
@@ -190,8 +190,9 @@
       return { key: "bear", title: "The Hibernating Bear", icon: "hitpoints", tags: ["Professional logger-outer", "Bank standing"], text: "You touched grass this year. Gielinor missed you. Next year is your comeback arc." };
     if (r >= 50 && r / Math.max(k, 1) >= 0.35)
       return { key: "raid", title: "The Raid Rat", icon: topOf(p, RAIDS, 1)[0].m, tags: [`${full(r)} raids`, archive(p) ? "Archive regular" : "Purple hunter", "Mains the scale"], text: "Scuffed runs, dry streaks, and that one purple you still talk about. You live in the raid lobby." };
-    if (wild >= 250)
-      return { key: "wild", title: "The Wildy Menace", icon: "callisto", tags: [`${full(wild)} wildy kills`, "Risks it", "Logs out at 1 HP"], text: "Skull on, brain off. Pkers fear you, or at least know you by name." };
+    // Wildy has to be your thing, not just a Callisto money trip: 300+ kills and 40%+ of all your boss kills.
+    if (wild >= 300 && wild / Math.max(k, 1) >= 0.4)
+      return { key: "wild", title: "The Wildy Menace", icon: "callisto", tags: [`${full(wild)} wildy boss kills`, "Risks it", "Logs out at 1 HP"], text: "Skull on, brain off. Pkers fear you, or at least know you by name." };
     if (clues >= 150)
       return { key: "clue", title: "The Clue Goblin", icon: "clue_scrolls_all", tags: [`${full(clues)} caskets`, "STASH collector", "Emote expert"], text: "Every casket might be the one. Third-age is coming. Any day now." };
     if (g(p, "sailing") / Math.max(xp, 1) >= 0.25)
