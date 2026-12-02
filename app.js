@@ -207,6 +207,82 @@
     return { key: "all", title: "The All-Rounder", icon: "overall", tags: ["Jack of all trades", "Balanced build", "Main character"], text: "A bit of everything: skills, bosses, clues. The definition of a well-rounded account." };
   }
 
+
+  // ---------------------------------------------------------------- Spotify-style extras
+  // "Top X% of fans": your rank among members who gained anything in that metric.
+  const fansOf = (m) => P.filter((q) => g(q, m) > 0).length;
+  const fanTop = (p, m) => {
+    const rk = rankOf(p, (q) => g(q, m));
+    return rk ? { rk, fans: fansOf(m), share: rk / fansOf(m) } : null;
+  };
+  const topShare = (x) => (x <= 0.01 ? "1" : x < 0.1 ? String(Math.max(1, Math.round(x * 100))) : String(Math.round(x * 100 / 5) * 5 || 5));
+
+  // Top genres: XP split across skill families.
+  const GENRES = [
+    { id: "combat", label: "Combat", icon: "attack", ms: ["attack", "strength", "defence", "hitpoints", "ranged", "magic", "prayer"] },
+    { id: "gather", label: "Gathering", icon: "mining", ms: ["mining", "fishing", "woodcutting", "hunter", "farming"] },
+    { id: "artisan", label: "Artisan", icon: "crafting", ms: ["cooking", "crafting", "smithing", "fletching", "firemaking", "herblore", "runecrafting", "construction"] },
+    { id: "support", label: "Support", icon: "agility", ms: ["agility", "thieving", "slayer"] },
+    { id: "sail", label: "Sailing", icon: "sailing", ms: ["sailing"] },
+  ]
+    .map((x) => ({ ...x, ms: x.ms.filter((m) => SKILLS.includes(m)) }))
+    .filter((x) => x.ms.length);
+  const genresOf = (p) => {
+    const rows = GENRES.map((x) => ({ ...x, v: sumBy(x.ms, (m) => g(p, m)) })).filter((x) => x.v > 0);
+    const tot = sumBy(rows, (x) => x.v) || 1;
+    return rows.map((x) => ({ ...x, share: x.v / tot })).sort((a, b) => b.v - a.v);
+  };
+
+  // Gielinor Twin: the member whose year looks most like yours (cosine similarity on log-scaled gains).
+  const twinVec = new Map();
+  const vecOf = (p) => {
+    if (!twinVec.has(p)) {
+      const v = [...SKILLS.map((m) => Math.log1p(g(p, m) / 1000)), ...BOSSES.map((m) => 1.5 * Math.log1p(g(p, m))), ...M.activities.map((m) => Math.log1p(g(p, m)))];
+      const n = Math.hypot(...v) || 1;
+      twinVec.set(p, v.map((x) => x / n));
+    }
+    return twinVec.get(p);
+  };
+  function twinOf(p) {
+    if (g(p, "overall") <= 0) return null;
+    const a = vecOf(p);
+    let best = null;
+    for (const q of P) {
+      if (q === p || g(q, "overall") <= 0) continue;
+      const b = vecOf(q);
+      let s = 0;
+      for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+      if (!best || s > best.sim) best = { q, sim: s };
+    }
+    return best && best.sim > 0.3 ? best : null;
+  }
+
+  // Relationship status with Gielinor, from how XP spread across the months.
+  function relationship(p) {
+    const lastDay = new Date(D.meta.to).getUTCDate();
+    // Only count months since Wise Old Man started tracking you, and skip a month that has barely started.
+    const first = p.firstSeen ? D.meta.months.indexOf(p.firstSeen.slice(0, 7)) : 0;
+    const mons = p.monthly.slice(Math.max(0, first), lastDay < 20 && p.monthly.length > 1 ? -1 : undefined);
+    const n = mons.length;
+    const tot = sumBy(mons, (v) => v);
+    if (tot <= 0) return null;
+    if (n < 4) return { label: "Just met", emoji: "👋", text: `Wise Old Man only started tracking you in ${MONTHS[new Date(p.firstSeen).getUTCMonth()]}. Too early to put a label on it.` };
+    const active = mons.filter((v) => v > 0).length;
+    const peak = Math.max(...mons) / tot;
+    const late = sumBy(mons.slice(-3), (v) => v) / tot;
+    let gaps = 0;
+    for (let i = 1; i < n; i++) if (mons[i - 1] > 0 && mons[i] === 0 && mons.slice(i).some((v) => v > 0)) gaps++;
+    if (active >= n - 1 && peak < 0.25) return { label: "Ride or die", emoji: "💍", text: `Active in ${active} of ${n} months. Gielinor never once had to wonder where you were.` };
+    if (late >= 0.6 && n >= 6) return { label: "Honeymoon phase", emoji: "🌹", text: `${pct(late)}% of your XP came in the last three months. New relationship energy.` };
+    if (peak >= 0.45) return { label: "Situationship", emoji: "🫠", text: `${pct(peak)}% of your year happened in a single month. Intense, then "let's see where it goes".` };
+    if (gaps >= 2) return { label: "On and off", emoji: "🔁", text: `You left. You came back. You left again. Gielinor keeps taking you back.` };
+    if (active <= n / 3) return { label: "Long distance", emoji: "✈️", text: `Only ${active} active ${active === 1 ? "month" : "months"} this year, but the spark is still there.` };
+    return { label: "Steady relationship", emoji: "🏡", text: `Comfortable, consistent, no drama. Active in ${active} of ${n} months.` };
+  }
+
+  // Trading card rarity from your clan rank on that boss.
+  const rarityOf = (ft) => (ft.rk === 1 ? "Legendary" : ft.rk <= 3 ? "Epic" : ft.share <= 0.1 ? "Rare" : ft.share <= 0.35 ? "Uncommon" : "Common");
+
   function topOf(p, list, n = 5) {
     return list.map((m) => ({ m, v: g(p, m) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, n);
   }
@@ -237,11 +313,11 @@
       )
       .join("")}</ol>`;
 
-  const barsHTML = (rows, { d0 = 2, hi } = {}) => {
+  const barsHTML = (rows, { d0 = 2, hi, show = full } = {}) => {
     const max = Math.max(...rows.map((x) => x.v), 1);
     return `<div class="sbars">${rows
       .map(
-        (x, i) => `<div class="sbar rise ${x.id === hi ? "hi" : ""}" style="--d:${i + d0};--i:${i}">${img(x.icon)}<div class="track"><div class="fill" data-w="${Math.max(x.v ? 8 : 2, (x.v / max) * 100)}"></div><div class="lbl"><span>${esc(x.label)}</span><span>${full(x.v)}</span></div></div></div>`
+        (x, i) => `<div class="sbar rise ${x.id === hi ? "hi" : ""}" style="--d:${i + d0};--i:${i}">${img(x.icon)}<div class="track"><div class="fill" data-w="${Math.max(x.v ? 8 : 2, (x.v / max) * 100)}"></div><div class="lbl"><span>${esc(x.label)}</span><span>${show(x.v)}</span></div></div></div>`
       )
       .join("")}</div>`;
   };
@@ -811,13 +887,45 @@
       });
     }
 
-    if (skills.length) {
-      const max = skills[0].v;
+    // Hitpoints trains itself, so it never counts as a favourite.
+    const favSkill = skills.find((s) => s.m !== "hitpoints");
+    const genres = genresOf(p);
+    if (genres.length >= 2) {
+      const lead = genres[0];
+      const vibe = h > 800 ? "Hardcore" : h > 250 ? "Dedicated" : h > 50 ? "Weekend" : "Casual";
+      S.push({
+        theme: "pink",
+        html: `
+          <p class="k rise" style="--d:0">Your top genres</p>
+          <h2 class="h rise" style="--d:1">You were mostly into ${lead.label}</h2>
+          ${barsHTML(genres.map((x) => ({ id: x.id, icon: x.icon, label: `${x.label} · ${pct(x.share)}%`, v: x.v })), { show: compact })}
+          <p class="p rise" style="--d:8">Your niche genre: <span class="hl">${vibe} ${nice(favSkill?.m || lead.ms[0])}-core</span></p>`,
+      });
+    }
+
+    if (favSkill) {
+      const fav = favSkill;
+      const ft = fanTop(p, fav.m);
       S.push({
         theme: "gold",
         html: `
+          <p class="k rise" style="--d:0">Your favourite skill</p>
+          ${img(fav.m, "hero-icon pop-in")}
+          <h2 class="h xl rise" style="--d:1">${nice(fav.m)}</h2>
+          <div class="big md osrs ${stk(fav.v)} rise" style="--d:2">${cnt(fav.v, "c")}<small> XP</small></div>
+          <p class="p rise" style="--d:3">${
+            ft ? `You were in the <span class="hl">top ${topShare(ft.share)}%</span> of the clan's ${ft.fans} ${nice(fav.m)} trainers. #${ft.rk} overall.` : ""
+          }</p>`,
+      });
+    }
+
+    if (skills.length > 1) {
+      const max = skills[0].v;
+      S.push({
+        theme: "cream",
+        html: `
           <p class="k rise" style="--d:0">Your top skills</p>
-          <h2 class="h rise" style="--d:1">${nice(skills[0].m)} was your thing</h2>
+          <h2 class="h rise" style="--d:1">On repeat all year</h2>
           <div class="sbars">${skills
             .map(
               (s, i) => `<div class="sbar rise" style="--d:${i + 2};--i:${i}">${img(s.m)}<div class="track"><div class="fill" data-w="${Math.max(8, (s.v / max) * 100)}"></div><div class="lbl"><span>${nice(s.m)}</span><span>${compact(s.v)}</span></div></div></div>`
@@ -852,11 +960,33 @@
       S.push({
         theme: "dragon",
         html: `
-          <p class="k rise" style="--d:0">Your number one boss</p>
+          <p class="k rise" style="--d:0">Your favourite boss</p>
           <div class="row rise" style="--d:1">${img(b.m, "hero-icon sm")}<h2 class="h md">${nice(b.m)}</h2></div>
           <div class="big md rise" style="--d:2">${cnt(b.v)}<small> kills</small></div>
-          <p class="p sm rise" style="--d:3">${pct(b.v / k)}% of all your ${full(k)} boss kills. #${bRank} in the clan.</p>
+          <p class="p sm rise" style="--d:3">${pct(b.v / k)}% of all your ${full(k)} boss kills. Top ${topShare(bRank / fansOf(b.m))}% of the clan's ${fansOf(b.m)} ${nice(b.m)} fans.</p>
           ${bosses.length > 1 ? listHTML(bosses.slice(1), { iconFn: (x) => img(x.m), nameFn: (x) => nice(x.m), valFn: (x) => full(x.v), start: 2 }) : ""}`,
+      });
+      const ft = fanTop(p, b.m);
+      const rarity = rarityOf(ft);
+      const allTime = p.c?.[b.m] || 0;
+      S.push({
+        theme: "void",
+        duration: 8000,
+        html: `
+          <p class="k rise" style="--d:0">Your boss trading card</p>
+          <div class="tcard r-${rarity.toLowerCase()} pop-in" style="--d:1;--rot:-3deg">
+            <div class="tc-top"><span>${rarity}</span><span>#${ft.rk}/${ft.fans}</span></div>
+            <div class="tc-art">${img(b.m)}</div>
+            <div class="tc-name">${nice(b.m)}</div>
+            <div class="tc-owner">Collected by ${esc(p.name)}</div>
+            <dl class="tc-stats">
+              <div><dt>Kills ${YEAR}</dt><dd>${full(b.v)}</dd></div>
+              ${allTime ? `<div><dt>All-time KC</dt><dd>${full(allTime)}</dd></div>` : ""}
+              <div><dt>Clan rank</dt><dd>#${ft.rk}</dd></div>
+              <div><dt>Fan level</dt><dd>Top ${topShare(ft.share)}%</dd></div>
+            </dl>
+            <div class="tc-foot"><img src="assets/kermaperseet-logo.svg" alt="">Kermaperseet Wrapped ${YEAR}</div>
+          </div>`,
       });
     } else if (xp > 0) {
       S.push({
@@ -899,6 +1029,38 @@
           <h2 class="h rise" style="--d:1">${monthName(D.meta.months[mi])} was your peak</h2>
           ${monthsChart(p.monthly, mi)}
           <p class="p rise" style="--d:3"><b>${compact(p.monthly[mi])} XP</b> in ${monthName(D.meta.months[mi])}. You were active in ${active} of ${p.monthly.length} months.</p>`,
+      });
+    }
+
+    const rel = relationship(p);
+    if (rel) {
+      S.push({
+        theme: "cream",
+        html: `
+          <p class="k rise" style="--d:0">Your relationship status with Gielinor</p>
+          <div class="status pop-in" style="--d:1;--rot:-2deg"><span class="emo" aria-hidden="true">${rel.emoji}</span>${rel.label}</div>
+          <p class="p rise" style="--d:2">${rel.text}</p>`,
+      });
+    }
+
+    const twin = twinOf(p);
+    if (twin) {
+      const q = twin.q;
+      const both = (list) => topOf(p, list, 5).map((x) => x.m).filter((m) => topOf(q, list, 5).some((y) => y.m === m));
+      const shared = [...both(BOSSES), ...both(SKILLS)].filter((m) => m !== "hitpoints").slice(0, 4);
+      S.push({
+        theme: "zaros",
+        interactive: true,
+        html: `
+          <p class="k rise" style="--d:0">Your Gielinor Twin</p>
+          <div class="twin pop-in" style="--d:1">
+            <div><b class="${p.name.length > 9 ? "long" : ""}">${esc(p.name)}</b><span>${compact(xp)} XP</span></div>
+            <div class="twin-mid">${Math.round(twin.sim * 100)}%<small>match</small></div>
+            <div><b class="${q.name.length > 9 ? "long" : ""}">${esc(q.name)}</b><span>${compact(g(q, "overall"))} XP</span></div>
+          </div>
+          <p class="p rise" style="--d:2">Out of ${P.length} members, <span class="hl">${esc(q.name)}</span> had the year most like yours.</p>
+          ${shared.length ? `<p class="p sm rise" style="--d:3">You both had ${shared.map((m) => `${img(m)} ${nice(m)}`).join(", ")} on repeat.</p>` : ""}
+          <div class="end-actions rise" style="--d:4"><button class="primary" data-act="battle" data-a="${p.id}" data-b="${q.id}">Battle your twin</button></div>`,
       });
     }
 
@@ -1004,6 +1166,63 @@
           <div class="ranks">${rankRows
             .map((x, i) => `<div class="rise" style="--d:${i + 2}"><b>#${x.rk}</b><span>${x.l}</span><em>top ${pct(x.rk / N)}%</em></div>`)
             .join("")}</div>`,
+      });
+    }
+
+    if (p.exp > 0 && xp > 0) {
+      const since = new Date(p.registeredAt);
+      const share = Math.min(1, xp / p.exp);
+      const newbie = since >= yearStart;
+      S.push({
+        theme: "rune",
+        html: `
+          <p class="k rise" style="--d:0">Time Machine</p>
+          <h2 class="h rise" style="--d:1">${newbie ? `Wise Old Man met you in ${MONTHS[since.getUTCMonth()]}` : `Tracked since ${MONTHS[since.getUTCMonth()]} ${since.getUTCFullYear()}`}</h2>
+          <div class="sgrid rise" style="--d:2">
+            <div><b>${compact(p.exp)}</b><span>lifetime XP</span></div>
+            <div><b>${pct(share)}%</b><span>of it earned in ${YEAR}</span></div>
+          </div>
+          <p class="p rise" style="--d:3">${
+            newbie && share < 0.9
+              ? `You're new to Wise Old Man, but not to Gielinor: ${pct(1 - share)}% of your XP was earned before ${YEAR}.`
+              : share >= 0.9
+                ? "Pretty much your whole account was built this year. Welcome to the timeline."
+                : share >= 0.5
+                ? "More than half your account was built this year. Who even are you?"
+                : share < 0.05
+                  ? "A drop in the ocean of your account. But every drop counts."
+                  : `${YEAR} added ${pct(share)}% to everything you've ever earned. A solid chapter.`
+          }</p>`,
+      });
+    }
+
+    const favBoss = bosses[0];
+    const receiptRows = [
+      ["XP gained", xp > 0 ? compact(xp) : 0],
+      ["Efficient hours", h > 0 ? full(h) : 0],
+      ["Boss kills", k > 0 ? full(k) : 0],
+      ["Levels gained", lvGained > 0 ? full(lvGained) : 0],
+      ["Raids", myRaids > 0 ? full(myRaids) : 0],
+      ["Clue scrolls", g(p, "clue_scrolls_all") > 0 ? full(g(p, "clue_scrolls_all")) : 0],
+      ["Collection log slots", g(p, "collections_logged") > 0 ? full(g(p, "collections_logged")) : 0],
+      ["Favourite skill", favSkill ? nice(favSkill.m) : 0],
+      ["Favourite boss", favBoss ? nice(favBoss.m) : 0],
+    ].filter((r) => r[1]);
+    if (receiptRows.length >= 3) {
+      S.push({
+        theme: "pink",
+        html: `
+          <div class="receipt pop-in" style="--d:0;--rot:1.5deg">
+            <div class="rc-head"><b>Grand Exchange</b><span>Kermaperseet branch · World ${D.meta.homeworld || 359}</span><span>${dateLong(D.meta.from)} – ${dateLong(updated)}</span></div>
+            <div class="rc-rule"></div>
+            <div class="rc-who">Customer: ${esc(p.name)}</div>
+            ${receiptRows.map(([l, v]) => `<div class="rc-row"><span>${l}</span><i></i><span>${esc(v)}</span></div>`).join("")}
+            <div class="rc-rule"></div>
+            <div class="rc-row rc-total"><span>TOTAL</span><i></i><span>1 year</span></div>
+            <div class="rc-row"><span>Paid with</span><i></i><span>sleep</span></div>
+            <div class="rc-foot">Thanks for playing. No refunds.<br>Kermaperseet Wrapped ${YEAR}</div>
+            <div class="rc-bar" aria-hidden="true"></div>
+          </div>`,
       });
     }
 
@@ -1365,6 +1584,8 @@
       `Top bosses: ${bosses}`,
       ...(raids(p) ? [`Raids: ${full(raids(p))}${archive(p) ? ` (${full(archive(p))} in the Fractured Archive)` : ""}`] : []),
       `Personality: ${persona(p).title}`,
+      ...(relationship(p) ? [`Relationship status with Gielinor: ${relationship(p).label}`] : []),
+      ...(twinOf(p) ? [`Gielinor Twin: ${twinOf(p).q.name} (${Math.round(twinOf(p).sim * 100)}% match)`] : []),
     ].join("\n");
   }
 
