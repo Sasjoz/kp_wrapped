@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Kermaperseet Wrapped preview card</title>
+  <!-- Rendered to assets/og-image.png by scripts/build-og.mjs. 1200x630, the size Discord and others expect.
+       Colors and emblem follow kermaperseet.com. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+  <style>
+    :root { --void: #0b0b0f; --card: #18181e; --cream: #f4ecdf; --gold: #d8ae49; --mint: #6ee7a0; --muted: #b0a691; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; color: var(--cream); font-family: "Poppins", sans-serif; }
+    body {
+      background:
+        radial-gradient(760px 520px at 92% -10%, rgba(216, 174, 73, 0.24), transparent 70%),
+        radial-gradient(600px 420px at -10% 115%, rgba(110, 231, 160, 0.08), transparent 70%),
+        var(--void);
+    }
+    .card { position: relative; width: 1200px; height: 630px; padding: 60px 64px; display: grid; grid-template-columns: 1fr 360px; gap: 48px; isolation: isolate; }
+    .watermark { position: absolute; z-index: -1; right: 250px; top: -40px; width: 700px; opacity: 0.05; }
+    .left { display: flex; flex-direction: column; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 28px; }
+    .brand img { width: 170px; height: 170px; filter: drop-shadow(0 14px 40px rgba(216, 174, 73, 0.3)); }
+    h1 { margin: 0; font-weight: 700; font-size: 104px; line-height: 0.95; letter-spacing: -0.04em; }
+    h1 span { display: block; }
+    h1 span + span { color: var(--gold); }
+    .year { font-weight: 600; font-size: 44px; letter-spacing: -0.02em; margin-top: -8px; }
+    .sub { color: var(--muted); font-size: 22px; margin-top: 6px; }
+    .stats { align-self: center; display: flex; flex-direction: column; gap: 20px; background: rgba(24, 24, 30, 0.85); border: 1px solid rgba(216, 174, 73, 0.4); border-radius: 28px; padding: 34px 32px; box-shadow: 0 20px 60px rgba(216, 174, 73, 0.15); }
+    .stats div { border-bottom: 1px solid rgba(255, 255, 255, 0.1); padding-bottom: 16px; }
+    .stats div:last-child { border: 0; padding: 0; }
+    .stats b { display: block; font-weight: 700; font-size: 56px; line-height: 1.05; letter-spacing: -0.03em; color: var(--gold); }
+    .stats span { font-weight: 500; font-size: 20px; color: var(--muted); }
+    .icons { display: flex; gap: 14px; }
+    .icons img { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img class="watermark" src="assets/kermaperseet-logo.svg" alt="">
+    <div class="left">
+      <div class="brand">
+        <img src="assets/kermaperseet-logo.svg" alt="">
+        <h1><span>Kerma</span><span>perseet</span></h1>
+      </div>
+      <div>
+        <div class="year" id="year">Wrapped</div>
+        <div class="sub" id="sub">OSRS clan</div>
+      </div>
+      <div class="icons" id="icons"></div>
+    </div>
+    <div class="stats" id="stats"></div>
+  </div>
+  <script src="data/wrapped.js"></script>
+  <script>
+    const D = window.WRAPPED_DATA;
+    const sum = (f) => D.players.reduce((s, p) => s + (f(p) || 0), 0);
+    const compact = (n) => (n >= 1e9 ? Math.round(n / 1e6).toLocaleString("en") + "M" : n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e4 ? +(n / 1e3).toFixed(0) + "K" : n.toLocaleString("en"));
+    const xp = sum((p) => p.g.overall);
+    const kills = sum((p) => D.metrics.bosses.reduce((s, b) => s + (p.g[b] || 0), 0));
+    const n99 = sum((p) => Object.values(p.lv).filter(([a, b]) => b === 99 && a < 99).length);
+    document.getElementById("year").textContent = `Wrapped ${D.meta.year}`;
+    document.getElementById("sub").textContent = `The clan's year, for all ${D.players.length} members`;
+    document.getElementById("stats").innerHTML = `
+      <div><b>${compact(xp)}</b><span>XP gained</span></div>
+      <div><b>${compact(kills)}</b><span>boss kills</span></div>
+      <div><b>${n99.toLocaleString("en")}</b><span>new level 99s</span></div>`;
+    const totals = D.metrics.bosses.map((m) => [m, sum((p) => p.g[m])]).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([m]) => m);
+    document.getElementById("icons").innerHTML = ["overall", "sailing", ...totals, "clue_scrolls_all"].map((m) => `<img src="assets/metrics/${m}.png" alt="">`).join("");
+  </script>
+</body>
+</html>
