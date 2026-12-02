@@ -676,24 +676,6 @@
       });
     }
 
-    const comps = D.competitions.filter((c) => c.top.length);
-    if (comps.length) {
-      S.push({
-        theme: "zaros",
-        html: `
-          <p class="k rise" style="--d:0">Clan competitions</p>
-          <h2 class="h rise" style="--d:1">${comps.length === 1 ? "The champion" : "The champions"}</h2>
-          <div class="awards">${comps
-            .slice(0, 3)
-            .map(
-              (c, j) => `<div class="award rise" style="--d:${j + 2}">${img(c.metric)}<div><div class="at">${esc(c.title)}</div><div class="an">${esc(c.top[0].name)}</div><div class="ad">${compact(c.top[0].gained)} gained${
-                c.top[1] ? `, ahead of ${esc(c.top[1].name)}` : ""
-              }</div></div></div>`
-            )
-            .join("")}</div>`,
-      });
-    }
-
     if (clan.irons.length >= 3) {
       const by = (t) => clan.irons.filter((p) => p.type === t).length;
       const isIron = (p) => clan.irons.includes(p);
